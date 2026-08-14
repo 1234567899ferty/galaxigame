@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ataque Galáctico</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #050816;
+      color: white;
+      font-family: Arial, sans-serif;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      background: #050816;
+    }
+
+    #hud {
+      position: fixed;
+      top: 15px;
+      left: 15px;
+      z-index: 2;
+      color: white;
+      font-size: 18px;
+      font-weight: bold;
+      text-shadow: 0 0 8px #00eaff;
+      pointer-events: none;
+    }
+
+    #menu {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: rgba(3, 5, 20, 0.92);
+      text-align: center;
+      padding: 20px;
+    }
+
+    #menu h1 {
+      margin: 0 0 12px;
+      color: #00eaff;
+      font-size: clamp(2.2rem, 8vw, 5rem);
+      text-shadow: 0 0 20px #00eaff;
+    }
+
+    #menu p {
+      margin: 6px;
+      color: #c8d8ff;
+      font-size: 16px;
+    }
+
+    #iniciar {
+      margin-top: 22px;
+      padding: 14px 30px;
+      border: 2px solid #00eaff;
+      border-radius: 8px;
+      background: #07152d;
+      color: #00eaff;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 0 15px #00eaff;
+    }
+
+    #iniciar:active {
+      transform: scale(0.95);
+      background: #00eaff;
+      color: #03101d;
+    }
+
+    #mensaje {
+      margin-top: 15px;
+      color: #ff5577;
+      font-size: 18px;
+    }
+
+    /* Controles para celular */
+    #controlesMovil {
+      display: none;
+      position: fixed;
+      bottom: 22px;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 22px;
+      pointer-events: none;
+    }
+
+    .cruceta {
+      text-align: center;
+    }
+
+    .cruceta div {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    #controlesMovil button {
+      width: 58px;
+      height: 58px;
+      margin: 4px;
+      padding: 0;
+      border: 2px solid #00eaff;
+      border-radius: 12px;
+      background: rgba(5, 20, 45, 0.85);
+      color: #00eaff;
+      font-size: 25px;
+      font-weight: bold;
+      box-shadow: 0 0 12px #00eaff;
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+    }
+
+    #controlesMovil button:active {
+      transform: scale(0.9);
+      background: #00eaff;
+      color: #06101f;
+    }
+
+    #botonDisparo {
+      width: 84px !important;
+      height: 84px !important;
+      border-color: #ff315c !important;
+      color: #ff315c !important;
+      font-size: 35px !important;
+      box-shadow: 0 0 18px #ff315c !important;
+    }
+
+    @media (max-width: 800px) {
+      #controlesMovil {
+        display: flex;
+      }
+
+      #hud {
+        top: 10px;
+        left: 10px;
+        font-size: 15px;
+      }
+
+      #menu p {
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="menu">
+    <h1>Ataque Galáctico</h1>
+
+    <p>Destruye a los enemigos y sobrevive.</p>
+    <p>Computadora: usa WASD, flechas, mouse y clic.</p>
+    <p>Celular: usa los botones de la pantalla.</p>
+
+    <button id="iniciar">JUGAR</button>
+    <div id="mensaje"></div>
+  </div>
+
+  <div id="hud">
+    Puntuación: <span id="puntos">0</span>
+    &nbsp; | &nbsp;
+    Vidas: <span id="vidas">3</span>
+  </div>
+
+  <div id="controlesMovil">
+    <div class="cruceta">
+      <button data-tecla="w">▲</button>
+
+      <div>
+        <button data-tecla="a">◀</button>
+        <button data-tecla="s">▼</button>
+        <button data-tecla="d">▶</button>
+      </div>
+    </div>
+
+    <button id="botonDisparo">🔥</button>
+  </div>
+
+  <canvas id="juego"></canvas>
+
+  <script>
+    const canvas = document.getElementById("juego");
+    const ctx = canvas.getContext("2d");
+
+    const menu = document.getElementById("menu");
+    const iniciar = document.getElementById("iniciar");
+    const mensaje = document.getElementById("mensaje");
+    const puntosTexto = document.getElementById("puntos");
+    const vidasTexto = document.getElementById("vidas");
+
+    let ancho;
+    let alto;
+    let jugando = false;
+    let puntuacion = 0;
+    let vidas = 3;
+    let tiempo = 0;
+    let ultimoDisparo = 0;
+    let ultimoEnemigo = 0;
+    let intervaloDisparo = null;
+
+    let teclas = {};
+    let balas = [];
+    let enemigos = [];
+    let particulas = [];
+    let estrellas = [];
+
+    const jugador = {
+      x: 0,
+      y: 0,
+      radio: 18,
+      velocidad: 5,
+      angulo: -Math.PI / 2
+    };
+
+    function ajustarCanvas() {
+      ancho = canvas.width = window.innerWidth;
+      alto = canvas.height = window.innerHeight;
+
+      if (!jugando) {
+        jugador.x = ancho / 2;
+        jugador.y = alto - 120;
+      }
+
+      crearEstrellas();
+    }
+
+    function crearEstrellas() {
+      estrellas = [];
+
+      for (let i = 0; i < 140; i++) {
+        estrellas.push({
+          x: Math.random() * ancho,
+          y: Math.random() * alto,
+          tamaño: Math.random() * 2 + 0.5,
+          velocidad: Math.random() * 1.5 + 0.3
+        });
+      }
+    }
+
+    window.addEventListener("resize", ajustarCanvas);
+    ajustarCanvas();
+
+    document.addEventListener("keydown", event => {
+      teclas[event.key.toLowerCase()] = true;
+
+      if (
+        event.key === " " ||
+        event.key.startsWith("Arrow")
+      ) {
+        event.preventDefault();
+      }
+
+      if (event.key.toLowerCase() === "r" && !jugando) {
+        iniciarJuego();
+      }
+    });
+
+    document.addEventListener("keyup", event => {
+      teclas[event.key.toLowerCase()] = false;
+    });
+
+    canvas.addEventListener("mousemove", event => {
+      jugador.angulo = Math.atan2(
+        event.clientY - jugador.y,
+        event.clientX - jugador.x
+      );
+    });
+
+    canvas.addEventListener("click", disparar);
+    iniciar.addEventListener("click", iniciarJuego);
+
+    function iniciarJuego() {
+      jugando = true;
+      puntuacion = 0;
+      vidas = 3;
+      tiempo = 0;
+      ultimoDisparo = 0;
+      ultimoEnemigo = 0;
+
+      balas = [];
+      enemigos = [];
+      particulas = [];
+
+      jugador.x = ancho / 2;
+      jugador.y = alto - 120;
+      jugador.angulo = -Math.PI / 2;
+
+      puntosTexto.textContent = puntuacion;
+      vidasTexto.textContent = vidas;
+
+      mensaje.textContent = "";
+      iniciar.textContent = "JUGAR DE NUEVO";
+      menu.style.display = "none";
+
+      requestAnimationFrame(bucle);
+    }
+
+    function disparar() {
+      if (!jugando) return;
+
+      const ahora = performance.now();
+
+      if (ahora - ultimoDisparo < 180) return;
+
+      ultimoDisparo = ahora;
+
+      balas.push({
+        x: jugador.x + Math.cos(jugador.angulo) * 24,
+        y: jugador.y + Math.sin(jugador.angulo) * 24,
+        vx: Math.cos(jugador.angulo) * 10,
+        vy: Math.sin(jugador.angulo) * 10,
+        radio: 4
+      });
+    }
+
+    function crearEnemigo() {
+      const lado = Math.floor(Math.random() * 4);
+      let x;
+      let y;
+
+      if (lado === 0) {
+        x = Math.random() * ancho;
+        y = -40;
+      } else if (lado === 1) {
+        x = ancho + 40;
+        y = Math.random() * alto;
+      } else if (lado === 2) {
+        x = Math.random() * ancho;
+        y = alto + 40;
+      } else {
+        x = -40;
+        y = Math.random() * alto;
+      }
+
+      const grande = Math.random() < 0.2;
+
+      enemigos.push({
+        x,
+        y,
+        radio: grande ? 27 : 17,
+        velocidad: grande
+          ? 1.15
+          : 1.8 + Math.random() * 1.3,
+        vida: grande ? 3 : 1,
+        color: grande ? "#ff9d00" : "#ff315c",
+        golpeado: false
+      });
+    }
+
+        function crearEnemigo() {
+      const lado = Math.floor(Math.random() * 4);
+      let x;
+      let y;
+
+      if (lado === 0) {
+        x = Math.random() * ancho;
+        y = -40;
+      } else if (lado === 1) {
+        x = ancho + 40;
+        y = Math.random() * alto;
+      } else if (lado === 2) {
+        x = Math.random() * ancho;
+        y = alto + 40;
+      } else {
+        x = -40;
+        y = Math.random() * alto;
+      }
+
+      const grande = Math.random() < 0.2;
+
+      enemigos.push({
+        x: x,
+        y: y,
+        radio: grande ? 27 : 17,
+        velocidad: grande
+          ? 1.15
+          : 1.8 + Math.random() * 1.3,
+        vida: grande ? 3 : 1,
+        color: grande ? "#ff9d00" : "#ff315c",
+        golpeado: false
+      });
+    }
+
+    function crearExplosion(x, y, color) {
+      for (let i = 0; i < 18; i++) {
+        const angulo = Math.random() * Math.PI * 2;
+        const velocidad = Math.random() * 4 + 1;
+
+        particulas.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angulo) * velocidad,
+          vy: Math.sin(angulo) * velocidad,
+          vida: 1,
+          color: color
+        });
+      }
+    }
+
+    function moverJugador() {
+      let dx = 0;
+      let dy = 0;
+
+      if (teclas["w"] || teclas["arrowup"]) {
+        dy--;
+      }
+
+      if (teclas["s"] || teclas["arrowdown"]) {
+        dy++;
+      }
+
+      if (teclas["a"] || teclas["arrowleft"]) {
+        dx--;
+      }
+
+      if (teclas["d"] || teclas["arrowright"]) {
+        dx++;
+      }
+
+      if (dx !== 0 || dy !== 0) {
+        const distancia = Math.sqrt(dx * dx + dy * dy);
+
+        jugador.x += (dx / distancia) * jugador.velocidad;
+        jugador.y += (dy / distancia) * jugador.velocidad;
+      }
+
+      jugador.x = Math.max(
+        25,
+        Math.min(ancho - 25, jugador.x)
+      );
+
+      jugador.y = Math.max(
+        25,
+        Math.min(alto - 25, jugador.y)
+      );
+    }
+
+    function actualizar() {
+      tiempo++;
+
+      moverJugador();
+
+      const intervaloEnemigos = Math.max(
+        25,
+        75 - tiempo / 100
+      );
+
+      if (tiempo - ultimoEnemigo > intervaloEnemigos) {
+        crearEnemigo();
+        ultimoEnemigo = tiempo;
+      }
+
+      balas.forEach(bala => {
+        bala.x += bala.vx;
+        bala.y += bala.vy;
+      });
+
+      balas = balas.filter(bala =>
+        bala.x > -30 &&
+        bala.x < ancho + 30 &&
+        bala.y > -30 &&
+        bala.y < alto + 30
+      );
+
+      for (let i = enemigos.length - 1; i >= 0; i--) {
+        const enemigo = enemigos[i];
+
+        const dx = jugador.x - enemigo.x;
+        const dy = jugador.y - enemigo.y;
+        const distancia = Math.sqrt(dx * dx + dy * dy);
+
+        if (distancia > 0) {
+          enemigo.x +=
+            (dx / distancia) * enemigo.velocidad;
+
+          enemigo.y +=
+            (dy / distancia) * enemigo.velocidad;
+        }
+
+        if (
+          distancia <
+          jugador.radio + enemigo.radio
+        ) {
+          crearExplosion(
+            enemigo.x,
+            enemigo.y,
+            enemigo.color
+          );
+
+          enemigos.splice(i, 1);
+          vidas--;
+          vidasTexto.textContent = vidas;
+
+          if (vidas <= 0) {
+            terminarJuego();
+            return;
+          }
+        }
+      }
+
+      for (let i = balas.length - 1; i >= 0; i--) {
+        let balaEliminada = false;
+
+        for (let j = enemigos.length - 1; j >= 0; j--) {
+          const bala = balas[i];
+          const enemigo = enemigos[j];
+
+          const dx = bala.x - enemigo.x;
+          const dy = bala.y - enemigo.y;
+          const distancia = Math.sqrt(dx * dx + dy * dy);
+
+          if (
+            distancia <
+            bala.radio + enemigo.radio
+          ) {
+            balas.splice(i, 1);
+            balaEliminada = true;
+
+            enemigo.vida--;
+
+            if (enemigo.vida <= 0) {
+              crearExplosion(
+                enemigo.x,
+                enemigo.y,
+                enemigo.color
+              );
+
+              puntuacion +=
+                enemigo.radio > 20 ? 30 : 10;
+
+              puntosTexto.textContent = puntuacion;
+              enemigos.splice(j, 1);
+            }
+
+            break;
+          }
+        }
+
+        if (balaEliminada) {
+          continue;
+        }
+      }
+
+      particulas.forEach(particula => {
+        particula.x += particula.vx;
+        particula.y += particula.vy;
+
+        particula.vx *= 0.96;
+        particula.vy *= 0.96;
+        particula.vida -= 0.025;
+      });
+
+      particulas = particulas.filter(
+        particula => particula.vida > 0
+      );
+
+      estrellas.forEach(estrella => {
+        estrella.y += estrella.velocidad;
+
+        if (estrella.y > alto) {
+          estrella.y = 0;
+          estrella.x = Math.random() * ancho;
+        }
+      });
+    }
+
+    function dibujarFondo() {
+      ctx.fillStyle = "#050816";
+      ctx.fillRect(0, 0, ancho, alto);
+
+      estrellas.forEach(estrella => {
+        ctx.beginPath();
+
+        ctx.arc(
+          estrella.x,
+          estrella.y,
+          estrella.tamaño,
+          0,
+          Math.PI * 2
+        );
+
+        ctx.fillStyle = "#b9d8ff";
+        ctx.globalAlpha = 0.8;
+        ctx.fill();
+      });
+
+      ctx.globalAlpha = 1;
+    }
+
+    function dibujarJugador() {
+      ctx.save();
+
+      ctx.translate(jugador.x, jugador.y);
+      ctx.rotate(jugador.angulo);
+
+      ctx.shadowColor = "#00eaff";
+      ctx.shadowBlur = 20;
+
+      ctx.beginPath();
+      ctx.moveTo(25, 0);
+      ctx.lineTo(-18, -15);
+      ctx.lineTo(-10, 0);
+      ctx.lineTo(-18, 15);
+      ctx.closePath();
+
+      ctx.fillStyle = "#00eaff";
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+
+      ctx.beginPath();
+      ctx.moveTo(-12, -7);
+      ctx.lineTo(-28, 0);
+      ctx.lineTo(-12, 7);
+      ctx.closePath();
+
+      ctx.fillStyle = "#ffec3d";
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function dibujarBalas() {
+      balas.forEach(bala => {
+        ctx.beginPath();
+
+        ctx.arc(
+          bala.x,
+          bala.y,
+          bala.radio,
+          0,
+          Math.PI * 2
+        );
+
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "#00eaff";
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      });
+    }
+
+    function dibujarEnemigos() {
+      enemigos.forEach(enemigo => {
+        ctx.beginPath();
+
+        ctx.arc(
+          enemigo.x,
+          enemigo.y,
+          enemigo.radio,
+          0,
+          Math.PI * 2
+        );
+
+        ctx.fillStyle = enemigo.color;
+        ctx.shadowColor = enemigo.color;
+        ctx.shadowBlur = 18;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.beginPath();
+
+        ctx.arc(
+          enemigo.x - enemigo.radio * 0.3,
+          enemigo.y - enemigo.radio * 0.3,
+          enemigo.radio * 0.25,
+          0,
+          Math.PI * 2
+        );
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+      });
+    }
+
+    function dibujarParticulas() {
+      particulas.forEach(particula => {
+        ctx.globalAlpha = particula.vida;
+
+        ctx.beginPath();
+        ctx.arc(
+          particula.x,
+          particula.y,
+          3,
+          0,
+          Math.PI * 2
+        );
+
+        ctx.fillStyle = particula.color;
+        ctx.fill();
+      });
+
+      ctx.globalAlpha = 1;
+    }
+
+    function dibujar() {
+      dibujarFondo();
+      dibujarParticulas();
+      dibujarBalas();
+      dibujarEnemigos();
+      dibujarJugador();
+    }
+
+    function terminarJuego() {
+      jugando = false;
+
+      detenerDisparoAutomatico();
+
+      mensaje.innerHTML = `
+        Fin del juego<br>
+        Puntuación final:
+        <strong>${puntuacion}</strong><br>
+        Presiona el botón para volver a jugar
+      `;
+
+      iniciar.textContent = "JUGAR DE NUEVO";
+      menu.style.display = "flex";
+    }
+
+    function bucle() {
+      if (!jugando) {
+        return;
+      }
+
+      actualizar();
+      dibujar();
+
+      requestAnimationFrame(bucle);
+    }
+
+    // Controles táctiles del celular
+    const botonesMovimiento =
+      document.querySelectorAll(
+        "#controlesMovil button[data-tecla]"
+      );
+
+    const botonDisparo =
+      document.getElementById("botonDisparo");
+
+    botonesMovimiento.forEach(boton => {
+      const tecla = boton.dataset.tecla;
+
+      function activarMovimiento(evento) {
+        evento.preventDefault();
+        teclas[tecla] = true;
+      }
+
+      function detenerMovimiento(evento) {
+        evento.preventDefault();
+        teclas[tecla] = false;
+      }
+
+      boton.addEventListener(
+        "touchstart",
+        activarMovimiento,
+        { passive: false }
+      );
+
+      boton.addEventListener(
+        "touchend",
+        detenerMovimiento,
+        { passive: false }
+      );
+
+      boton.addEventListener(
+        "touchcancel",
+        detenerMovimiento,
+        { passive: false }
+      );
+
+      boton.addEventListener(
+        "mousedown",
+        () => {
+          teclas[tecla] = true;
+        }
+      );
+
+      boton.addEventListener(
+        "mouseup",
+        () => {
+          teclas[tecla] = false;
+        }
+      );
+
+      boton.addEventListener(
+        "mouseleave",
+        () => {
+          teclas[tecla] = false;
+        }
+      );
+    });
+
+    function apuntarAlEnemigoMasCercano() {
+      if (enemigos.length === 0) {
+        jugador.angulo = -Math.PI / 2;
+        return;
+      }
+
+      let enemigoCercano = enemigos[0];
+      let menorDistancia = Infinity;
+
+      enemigos.forEach(enemigo => {
+        const dx = enemigo.x - jugador.x;
+        const dy = enemigo.y - jugador.y;
+        const distancia = dx * dx + dy * dy
+                if (distancia < menorDistancia) {
+          menorDistancia = distancia;
+          enemigoCercano = enemigo;
+        }
+      });
+
+      jugador.angulo = Math.atan2(
+        enemigoCercano.y - jugador.y,
+        enemigoCercano.x - jugador.x
+      );
+    }
+
+    function iniciarDisparoAutomatico() {
+      if (!jugando || intervaloDisparo) {
+        return;
+      }
+
+      apuntarAlEnemigoMasCercano();
+      disparar();
+
+      intervaloDisparo = setInterval(() => {
+        if (!jugando) {
+          detenerDisparoAutomatico();
+          return;
+        }
+
+        apuntarAlEnemigoMasCercano();
+        disparar();
+      }, 100);
+    }
+
+    function detenerDisparoAutomatico() {
+      if (intervaloDisparo) {
+        clearInterval(intervaloDisparo);
+        intervaloDisparo = null;
+      }
+    }
+
+    botonDisparo.addEventListener(
+      "touchstart",
+      evento => {
+        evento.preventDefault();
+        iniciarDisparoAutomatico();
+      },
+      { passive: false }
+    );
+
+    botonDisparo.addEventListener(
+      "touchend",
+      evento => {
+        evento.preventDefault();
+        detenerDisparoAutomatico();
+      },
+      { passive: false }
+    );
+
+    botonDisparo.addEventListener(
+      "touchcancel",
+      detenerDisparoAutomatico
+    );
+
+    botonDisparo.addEventListener(
+      "mousedown",
+      iniciarDisparoAutomatico
+    );
+
+    botonDisparo.addEventListener(
+      "mouseup",
+      detenerDisparoAutomatico
+    );
+
+    botonDisparo.addEventListener(
+      "mouseleave",
+      detenerDisparoAutomatico
+    );
+
+    // Evita que los botones se queden presionados
+    window.addEventListener("blur", () => {
+      teclas = {};
+      detenerDisparoAutomatico();
+    });
+
+    // Dibuja la pantalla inicial
+    dibujar();
+  </script>
+</body>
+</html>
